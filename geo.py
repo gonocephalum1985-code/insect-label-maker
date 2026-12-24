@@ -370,17 +370,55 @@ _BUILTIN_PLACE_READINGS: Dict[str, str] = {
     "足尾": "Ashio",
     "足尾町": "Ashio-machi",
     "入倉": "Irikura",
+    "美馬町": "Mima-chō",
     "竜王山": "Ryūō-zan",
     "龍王山": "Ryūō-zan",
     "面ノ木峠": "Mennoki-tōge",
     "英彦山": "Hikosan",
     "彦山": "Hikosan",
+    "丸の内": "Marunouchi",
+    "中之島": "Nakanoshima",
+    # Ryukyu / Yaeyama / Amami / Ogasawara frequent entomology localities
+    "与那国": "Yonaguni",
+    "祖納": "Sonai",
+    "租納": "Sonai",
+    "久部良": "Kubura",
+    "比川": "Higawa",
+    "宇良部岳": "Mt. Urabu",
+    "東崎": "Agarizaki",
+    "西崎": "Irizaki",
+    "西表": "Iriomote",
+    "上原": "Uehara",
+    "大原": "Ōhara",
+    "南風見": "Haemi",
+    "船浮": "Funauki",
+    "白浜": "Shirahama",
+    "波照間": "Hateruma",
+    "竹富": "Taketomi",
+    "真栄里": "Maezato",
+    "川平": "Kabira",
+    "於茂登岳": "Mt. Omoto",
+    "奥間": "Okuma",
+    "与那覇岳": "Mt. Yonaha",
+    "平良": "Hirara",
+    "湯湾": "Yuwan",
+    "湯湾岳": "Mt. Yuwan",
+    "父島": "Chichijima",
+    "母島": "Hahajima",
 }
 
 _KANJI_CHOME_MAP = {
     "一": "1", "二": "2", "三": "3", "四": "4", "五": "5",
     "六": "6", "七": "7", "八": "8", "九": "9", "十": "10",
 }
+
+
+def _strip_aza_prefix(s: str) -> str:
+    """Strip cadastral '大字' / '小字' / '字' prefixes from Japanese oaza/sub-locality names."""
+    t = (s or "").strip().replace("\u3000", " ").strip()
+    if not t:
+        return ""
+    return re.sub(r"^(?:大字|小字|字)\s*(?=\S)", "", t).strip()
 
 
 _REQ_USER_READINGS: contextvars.ContextVar[Optional[Dict[str, str]]] = contextvars.ContextVar(
@@ -453,7 +491,7 @@ def _capitalize_part(s: str) -> str:
 
 def ja_to_hepburn(text: str, pref_hint: str = "") -> str:
     """Convert Japanese place name text into Hepburn romaji with macrons, official muni readings, and user dict."""
-    text = (text or "").strip()
+    text = _strip_aza_prefix(text)
     if not text:
         return ""
 
@@ -478,10 +516,13 @@ def ja_to_hepburn(text: str, pref_hint: str = "") -> str:
     # e.g. "美馬町入倉" -> ["美馬町", "入倉"] -> "Mima-chō, Irikura"
     # e.g. "相模原市緑区" -> "Sagamihara-shi, Midori-ku"
     admin_re = re.compile(r"([^市区町村郡、,\s]+[市区町村郡])")
-    chunks = [c.strip() for c in re.split(r"[、,\s]+", text) if c.strip()]
+    chome_re = re.compile(r"^(.+?)([一二三四五六七八九十]|\d+)丁目$")
+    chunks = [_strip_aza_prefix(c) for c in re.split(r"[、,\s]+", text) if c.strip()]
     results: List[str] = []
 
     for chunk in chunks:
+        if not chunk:
+            continue
         if chunk in user_dict:
             results.append(user_dict[chunk])
             continue
@@ -494,6 +535,15 @@ def ja_to_hepburn(text: str, pref_hint: str = "") -> str:
             continue
         if re.fullmatch(r"[A-Za-z0-9\s\-.,ōūāīēŌŪĀĪĒ'()]+", chunk):
             results.append(chunk)
+            continue
+
+        # Handle chōme BEFORE admin_re so e.g. "真砂町一丁目" becomes "Masago-chō 1-chōme" (not "Masago-chō, Itchōme")
+        m_ch = chome_re.match(chunk)
+        if m_ch:
+            base_ja, num_ja = m_ch.group(1), m_ch.group(2)
+            num_str = _KANJI_CHOME_MAP.get(num_ja, num_ja)
+            base_en = ja_to_hepburn(base_ja, pref_hint=pref_hint)
+            results.append(f"{base_en} {num_str}-chōme")
             continue
 
         parts: List[str] = []
@@ -621,18 +671,28 @@ def _convert_single_ja_token(
 
 def _kakasi_word(ja: str) -> str:
     """Convert Japanese text to Hepburn applying macrons strictly within each morpheme (prevents cross-kanji collapse)."""
+    ja = _strip_aza_prefix(ja)
     if not ja or _KKS is None:
         return ja
-    items = _KKS.convert(ja)
-    # Apply macrons inside each morpheme so e.g. 井(ino) + 上(ue) stays inoue rather than collapsing to inōe
+    # Split on medial の/ノ/之 so "丸の内" -> maru+no+uchi (never "marunōchi") and "中之島" -> naka+no+shima (never "nakayukishima")
+    segs = re.split(r"(?<=\S)(の|ノ|之)(?=\S)", ja)
     parts: List[str] = []
-    for it in items:
-        orig = it.get("orig", "")
-        hep = it.get("hepburn", "")
-        if orig in _BUILTIN_PLACE_READINGS:
-            parts.append(_BUILTIN_PLACE_READINGS[orig].lower())
-        else:
-            parts.append(_apply_macrons(hep))
+    for seg in segs:
+        if not seg:
+            continue
+        if seg in ("の", "ノ", "之"):
+            parts.append("no")
+            continue
+        if seg in _BUILTIN_PLACE_READINGS:
+            parts.append(_BUILTIN_PLACE_READINGS[seg].lower())
+            continue
+        for it in _KKS.convert(seg):
+            orig = it.get("orig", "")
+            hep = it.get("hepburn", "")
+            if orig in _BUILTIN_PLACE_READINGS:
+                parts.append(_BUILTIN_PLACE_READINGS[orig].lower())
+            else:
+                parts.append(_apply_macrons(hep))
     return "".join(parts)
 
 
@@ -704,12 +764,12 @@ def _apply_macrons_if_needed(en_stem: str, ja_stem: str) -> str:
 
 
 def _clean_gsi_lv01(lv01: str) -> str:
-    """Clean GSI lv01Nm string (e.g., remove trailing 丁目/字 markers if helpful, keep place name)."""
+    """Clean GSI lv01Nm string (strip cadastral 大字/字 prefixes and placeholder dashes)."""
     s = (lv01 or "").strip()
     s = s.replace("\u3000", " ").strip()
     if s in ("-", "−", "―", "—"):
         return ""
-    return s
+    return _strip_aza_prefix(s)
 
 
 def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -858,6 +918,84 @@ def _check_difficult_place_reading(
     )
 
 
+def _is_clean_latin_place(s: str) -> bool:
+    """Return True if text is a clean Latin/English place name (no Kanji/Kana)."""
+    t = (s or "").strip()
+    if not t:
+        return False
+    if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", t):
+        return False
+    return bool(re.search(r"[A-Za-z]", t))
+
+
+def _format_osm_detail_en(ja_part: str, osm_en_raw: str) -> str:
+    """Format an OSM-verified English sub-locality name cleanly, preserving accurate readings and macrons."""
+    en = (osm_en_raw or "").strip()
+    if not _is_clean_latin_place(en):
+        return ""
+    # Strip trailing bare chōme digits from OSM quarter/neighbourhood when ja_part has no chōme
+    # e.g. ja="丸の内", osm_en="Marunouchi 1" -> "Marunouchi"
+    if not re.search(r"丁目$", ja_part):
+        en = re.sub(r"\s+\d+$", "", en).strip()
+    # Clean trailing English "Chome" -> "-chōme" if present
+    en = re.sub(r"\s*(\d+)\s*-?\s*ch[oō]me\b", r" \1-chōme", en, flags=re.I)
+    # Apply macrons from pykakasi ONLY when ASCII stems match cleanly (e.g. Chuo -> Chūō, Ohara -> Ōhara)
+    if not re.search(r"[ōūāīēŌŪĀĪĒ]", en) and not re.search(r"(?:の|ノ|之)", ja_part):
+        en = _apply_macrons_if_needed(en, ja_part)
+    return en
+
+
+def _resolve_detail_en(
+    detail_ja: str,
+    pref_ja_full: str,
+    osm_ja_to_en: Dict[str, str],
+) -> Tuple[str, bool]:
+    """Resolve English reading for detail_ja preferring: user dict -> official/built-in -> OSM verified EN -> pykakasi."""
+    text = _strip_aza_prefix(detail_ja)
+    if not text:
+        return "", True
+
+    user_dict = _get_user_readings()
+    chome_re = re.compile(r"^(.+?)([一二三四五六七八九十]|\d+)丁目$")
+    chunks = [_strip_aza_prefix(c) for c in re.split(r"[、,\s]+", text) if c.strip()]
+    out_parts: List[str] = []
+    all_verified = True
+
+    for chunk in chunks:
+        if not chunk:
+            continue
+        if chunk in user_dict:
+            out_parts.append(user_dict[chunk])
+            continue
+        m_hit = lookup_municipality_en(chunk, pref_ja_full)
+        if m_hit:
+            out_parts.append(m_hit)
+            continue
+        if chunk in _BUILTIN_PLACE_READINGS:
+            out_parts.append(_BUILTIN_PLACE_READINGS[chunk])
+            continue
+        if chunk in osm_ja_to_en:
+            fmt = _format_osm_detail_en(chunk, osm_ja_to_en[chunk])
+            if fmt:
+                out_parts.append(fmt)
+                continue
+        m_ch = chome_re.match(chunk)
+        if m_ch:
+            base_ja, num_ja = m_ch.group(1), m_ch.group(2)
+            num_str = _KANJI_CHOME_MAP.get(num_ja, num_ja)
+            base_en, base_ok = _resolve_detail_en(base_ja, pref_ja_full, osm_ja_to_en)
+            out_parts.append(f"{base_en} {num_str}-chōme")
+            if not base_ok:
+                all_verified = False
+            continue
+        # Fallback to pykakasi Hepburn
+        out_parts.append(ja_to_hepburn(chunk, pref_hint=pref_ja_full))
+        if re.search(r"[\u4e00-\u9fff]", chunk) and not is_reading_covered_by_user_dict(chunk):
+            all_verified = False
+
+    return ", ".join(p for p in out_parts if p), all_verified
+
+
 def reverse_geocode_and_elevation(lat: float, lon: float) -> Dict[str, Any]:
     """Perform reverse geocoding (GSI muniCd master + Nominatim JA/EN) and elevation lookup,
     with coastal land-snap fallback, border proximity warning with neighbor names, and difficult Kanji reading warning.
@@ -882,24 +1020,19 @@ def reverse_geocode_and_elevation(lat: float, lon: float) -> Dict[str, Any]:
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         f_elev = pool.submit(fetch_elevation, lat, lon)
         f_gsi = pool.submit(_fetch_gsi_reverse, lat, lon)
-        # In Japan, GSI muniCd + bundled 1,926 master provides official JA address; 1 Nominatim EN call halves OSM traffic!
+        # Fetch both EN and JA from Nominatim (staggered 0.25s) so sub-localities (e.g. 祖納/久部良/比川/白浜) & landmarks work!
         f_en = pool.submit(_get_nom, lat, lon, "en", 0.0)
-        f_ja = pool.submit(_get_nom, lat, lon, "ja", 0.35) if not in_jp_box else None
+        f_ja = pool.submit(_get_nom, lat, lon, "ja", 0.25)
 
         elevation, elev_source = f_elev.result()
         gsi_muni_cd, gsi_lv01 = f_gsi.result()
         nom_en, err_en = f_en.result()
-        nom_ja, err_ja = f_ja.result() if f_ja else ({}, None)
+        nom_ja, err_ja = f_ja.result()
 
     addr_en = nom_en.get("address") or {}
-    cc = (addr_en.get("country_code") or (nom_ja.get("address") or {}).get("country_code") or "").upper()
-    is_japan = cc == "JP" or (not cc and in_jp_box)
-
-    # Fetch Japanese Nominatim ONLY if overseas (or Japan coordinate had no GSI muniCd and needs fallback JA names)
-    if not nom_ja and (not is_japan or not gsi_muni_cd):
-        nom_ja, err_ja = _get_nom(lat, lon, "ja", 0.0)
-
     addr_ja = nom_ja.get("address") or {}
+    cc = (addr_en.get("country_code") or addr_ja.get("country_code") or "").upper()
+    is_japan = cc == "JP" or (not cc and in_jp_box)
 
     # Coastal / offshore land-snap if coordinate is in Japan bbox but landed slightly in the sea / outside polygon
     snapped_offshore = False
@@ -916,9 +1049,13 @@ def reverse_geocode_and_elevation(lat: float, lon: float) -> Dict[str, Any]:
             gsi_muni_cd = snap_mcd
             gsi_lv01 = snap_lv01
             nom_en2, _ = _get_nom(snap_lat, snap_lon, "en", 0.0)
+            nom_ja2, _ = _get_nom(snap_lat, snap_lon, "ja", 0.25)
             if nom_en2.get("address"):
                 nom_en = nom_en2
                 addr_en = nom_en.get("address") or {}
+            if nom_ja2.get("address"):
+                nom_ja = nom_ja2
+                addr_ja = nom_ja.get("address") or {}
             cc = (addr_en.get("country_code") or "JP").upper()
             warnings.append(
                 f"座標が海上または境界外だったため、約{snap_dist}m{snap_dir}の海岸・陸地から住所を補完しました（座標自体は元の値のまま保持）"
@@ -927,9 +1064,9 @@ def reverse_geocode_and_elevation(lat: float, lon: float) -> Dict[str, Any]:
 
     if elevation is None:
         warnings.append("標高の自動取得に失敗しました（海上や欠測エリアの可能性があります）")
-    if err_ja and not snapped_offshore:
+    if err_ja and not snapped_offshore and not gsi_muni_cd:
         warnings.append(f"日本語住所の取得に失敗: {err_ja}")
-    if err_en and not snapped_offshore:
+    if err_en and not snapped_offshore and not gsi_muni_cd:
         warnings.append(f"英語住所の取得に失敗: {err_en}")
 
     if not is_japan:
@@ -1019,42 +1156,107 @@ def reverse_geocode_and_elevation(lat: float, lon: float) -> Dict[str, Any]:
                     f"行政境界（県境・市町村境）から約100m以内の地点です（隣接自治体: {nb_str}）。隣の自治体側になっていないかご確認ください"
                 )
 
-        # Sub-locality / detail locality (大字・町丁目・山名など)
-        nom_detail_ja = (
-            addr_ja.get("neighbourhood")
-            or addr_ja.get("quarter")
-            or (addr_ja.get("suburb") if addr_ja.get("suburb") and not addr_ja.get("suburb", "").endswith("区") else "")
-            or addr_ja.get("hamlet")
-            or ""
+        # Sub-locality / detail locality (大字・町丁目・集落・山名など)
+        osm_same_muni = (
+            (not osm_muni_ja)
+            or (osm_muni_ja == muni_ja)
+            or (osm_muni_ja in muni_ja)
+            or (muni_ja in osm_muni_ja)
         )
-        detail_ja = gsi_lv01 or nom_detail_ja
-        if muni_ja and detail_ja.startswith(muni_ja):
-            detail_ja = detail_ja[len(muni_ja) :]
 
-        landmark_ja = nom_ja.get("name") or ""
+        # Clean GSI lv01 (大字/字 already stripped in _clean_gsi_lv01; also strip leading muni_ja)
+        lv01_clean = _strip_aza_prefix(gsi_lv01)
+        if muni_ja and lv01_clean.startswith(muni_ja):
+            lv01_clean = _strip_aza_prefix(lv01_clean[len(muni_ja) :])
+
+        # Detect single-oaza municipalities whose lv01Nm simply repeats the municipality stem (e.g. 与那国町 + 字与那国)
+        muni_base = muni_ja.split("市")[-1] if ("市" in muni_ja and muni_ja.endswith("区")) else muni_ja
+        muni_stem = re.sub(r"[市区町村]$", "", muni_base)
+        lv01_is_redundant = bool(lv01_clean and muni_stem and lv01_clean == muni_stem)
+
+        # Extract OSM sub-localities (neighbourhood/hamlet and quarter/non-ward suburb) + JA->EN map
+        osm_ja_to_en: Dict[str, str] = {}
+        osm_nb_ja = ""
+        osm_q_ja = ""
+        if osm_same_muni:
+            for k in ("neighbourhood", "hamlet", "quarter", "suburb"):
+                v_ja = _strip_aza_prefix(addr_ja.get(k) or "")
+                v_en = (addr_en.get(k) or "").strip()
+                if k == "suburb" and v_ja.endswith("区"):
+                    continue
+                if v_ja and _is_clean_latin_place(v_en) and v_ja not in osm_ja_to_en:
+                    osm_ja_to_en[v_ja] = v_en
+            osm_nb_ja = _strip_aza_prefix(addr_ja.get("neighbourhood") or addr_ja.get("hamlet") or "")
+            raw_sub_ja = addr_ja.get("suburb") or ""
+            osm_q_ja = _strip_aza_prefix(
+                addr_ja.get("quarter")
+                or (raw_sub_ja if raw_sub_ja and not raw_sub_ja.endswith("区") else "")
+                or ""
+            )
+
+        if lv01_is_redundant:
+            # Prefer finer OSM settlement name (e.g. 与那国町 -> 祖納 / 久部良 / 比川) instead of redundant 字与那国
+            if osm_nb_ja and osm_nb_ja != muni_stem:
+                detail_ja = osm_nb_ja
+            elif osm_q_ja and osm_q_ja != muni_stem:
+                detail_ja = osm_q_ja
+            else:
+                detail_ja = ""
+        elif lv01_clean:
+            detail_ja = lv01_clean
+            # On islands/broad oaza (e.g. 竹富町 西表 + 白浜, 小笠原村 父島 + 西町), append distinct OSM settlement
+            if (
+                osm_nb_ja
+                and len(osm_nb_ja) >= 2
+                and osm_nb_ja != lv01_clean
+                and osm_nb_ja != muni_stem
+                and osm_nb_ja not in lv01_clean
+                and lv01_clean not in osm_nb_ja
+                and not re.search(r"(?:丁目|番|条|町)$", lv01_clean)
+                and not re.search(r"丁目$", osm_nb_ja)
+                and len(lv01_clean) <= 3
+            ):
+                detail_ja = f"{lv01_clean} {osm_nb_ja}"
+        else:
+            if osm_nb_ja and osm_nb_ja != muni_stem:
+                detail_ja = osm_nb_ja
+            elif osm_q_ja and osm_q_ja != muni_stem:
+                detail_ja = osm_q_ja
+            else:
+                detail_ja = ""
+
+        # Append natural geographic landmark from OSM if present (山/岳/峠/岬/崎/浜/渓谷/林道/牧場/公園 etc.)
+        landmark_ja = (nom_ja.get("name") or "").strip() if osm_same_muni else ""
+        landmark_en = (nom_en.get("name") or "").strip() if osm_same_muni else ""
         if landmark_ja and landmark_ja not in (pref_ja_full, muni_ja, detail_ja) and not re.search(r"^\d", landmark_ja):
-            if re.search(r"[山岳峠渓谷森滝池湖原公園林道]$", landmark_ja):
+            if re.search(r"[山岳峠渓谷森滝池湖原公園林道岬崎浜]$", landmark_ja) or landmark_ja.endswith("牧場"):
                 if landmark_ja not in detail_ja:
-                    detail_ja = f"{detail_ja}{landmark_ja}" if detail_ja else landmark_ja
+                    detail_ja = f"{detail_ja} {landmark_ja}" if detail_ja else landmark_ja
+                    if _is_clean_latin_place(landmark_en) and landmark_ja not in osm_ja_to_en:
+                        osm_ja_to_en[landmark_ja] = landmark_en
+
+        if lv01_is_redundant and not detail_ja:
+            warnings.append(
+                f"「{muni_ja}」は行政上の大字区分が1つ（{muni_stem}）のみのため、詳細地名（集落名・山名・林道名など）は必要に応じて手入力してください"
+            )
 
         nom_detail_en = (
             addr_en.get("neighbourhood")
-            or addr_en.get("quarter")
             or addr_en.get("hamlet")
+            or (addr_en.get("quarter") if _strip_aza_prefix(addr_ja.get("quarter") or "") != muni_stem else "")
             or ""
         )
-        # If OSM was on the opposite side of a border from GSI, don't compare OSM's other-city neighbourhood against GSI's lv01!
-        osm_same_muni = (not osm_muni_ja) or (osm_muni_ja == muni_ja) or (osm_muni_ja in muni_ja) or (muni_ja in osm_muni_ja)
-        compare_nom_detail_en = nom_detail_en if osm_same_muni else ""
+        compare_nom_detail_en = nom_detail_en if (osm_same_muni and _is_clean_latin_place(nom_detail_en)) else ""
 
         if detail_ja:
-            detail_en = ja_to_hepburn(detail_ja, pref_hint=pref_ja_full)
-            det_warn = _check_difficult_place_reading(detail_ja, detail_en, compare_nom_detail_en, "詳細地名")
-            if det_warn:
-                warnings.append(det_warn)
-                uncertain_readings.append({"ja": detail_ja, "en": detail_en, "kind": "詳細地名"})
+            detail_en, detail_verified = _resolve_detail_en(detail_ja, pref_ja_full, osm_ja_to_en)
+            if not detail_verified:
+                det_warn = _check_difficult_place_reading(detail_ja, detail_en, compare_nom_detail_en, "詳細地名")
+                if det_warn:
+                    warnings.append(det_warn)
+                    uncertain_readings.append({"ja": detail_ja, "en": detail_en, "kind": "詳細地名"})
         else:
-            detail_en = nom_detail_en
+            detail_en = ""
 
         ja_oneline = f"{pref_ja_full}{muni_ja}{detail_ja}".replace(" ", "")
 
