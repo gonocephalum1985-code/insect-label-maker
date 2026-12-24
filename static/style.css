@@ -1469,6 +1469,30 @@ th.sortable-th .sort-ind {
   padding: 0 16px;
 }
 
+.field-flow-layout {
+  max-width: 1180px;
+  margin: 16px auto 44px;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.preview-stage-wide {
+  grid-template-columns: minmax(260px, 1.15fr) minmax(260px, 1fr);
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .field-flow-layout {
+    padding: 0 12px;
+    gap: 12px;
+  }
+  .preview-stage-wide {
+    grid-template-columns: 1fr;
+  }
+}
+
 .four-col {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
