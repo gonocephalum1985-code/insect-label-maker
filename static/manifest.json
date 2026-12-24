@@ -1,0 +1,17 @@
+{
+  "name": "昆虫標本ラベル作成ツール（ローカル保存版）",
+  "short_name": "標本ラベル作成",
+  "description": "GPS・座標から住所・標高・ヘボン式英語地名を自動生成し、はがき108マスWord出力とローカルExcel保存ができる昆虫標本ラベル作成ツール",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f6f4",
+  "theme_color": "#215a40",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
