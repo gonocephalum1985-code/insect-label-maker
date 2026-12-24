@@ -133,97 +133,87 @@
   <!-- ==================== TAB 1: COLLECTING & LABEL ==================== -->
   <div id="tab-field" class="tab-view active">
     <main class="field-flow-layout">
-      <!-- 1. GPS / Coordinates -->
-      <div class="card">
+      <!-- 1. GPS / Coordinates (Compact 2-row Left->Right) -->
+      <div class="card card-compact">
         <div class="card-header">
           <h2>1. 現地GPS / 座標の入力</h2>
           <span class="hint">圏外でもGPS取得OK</span>
         </div>
 
-        <button type="button" id="btn-gps" class="btn btn-gps btn-full">
-          📍 現在地（GPS）をワンタップ取得
-        </button>
+        <div class="coord-top-bar">
+          <button type="button" id="btn-gps" class="btn btn-gps btn-gps-inline">
+            📍 現在地GPS
+          </button>
+          <input type="text" id="coord-raw" class="coord-raw-in" placeholder="座標 (34.1149, 134.0488 / 度分表記) や GoogleマップURL" autocomplete="off" />
+          <button type="button" id="btn-lookup" class="btn btn-primary">住所・標高を取得</button>
+          <label class="check-inline coord-datum-chk" title="2002年以前の旧日本測地系座標を世界測地系（WGS84）へ変換して取得">
+            <input type="checkbox" id="coord-tokyo-datum" />
+            <span>旧測地系</span>
+          </label>
+        </div>
         <div id="gps-accuracy-bar" class="gps-acc-bar" hidden></div>
 
-        <div class="coord-bar mt-sm">
-          <input type="text" id="coord-raw" placeholder="座標 (34.1149, 134.0488 / 度分表記) や GoogleマップURL" autocomplete="off" />
-          <button type="button" id="btn-lookup" class="btn btn-primary">住所・標高を取得</button>
-        </div>
-        <label class="check-inline mt-xs" style="font-size:12px;">
-          <input type="checkbox" id="coord-tokyo-datum" />
-          <span>旧日本測地系（2002年以前の座標）として世界測地系（WGS84）へ変換して取得</span>
-        </label>
-
-        <div class="coord-subrow">
-          <div class="field-inline">
+        <div class="coord-grid-5 mt-sm">
+          <div class="field">
             <label for="lat">緯度 (Lat)</label>
             <input type="text" id="lat" inputmode="decimal" placeholder="34.1149" />
           </div>
-          <div class="field-inline">
+          <div class="field">
             <label for="lon">経度 (Lon)</label>
             <input type="text" id="lon" inputmode="decimal" placeholder="134.0488" />
           </div>
-          <div class="field-inline elev-box">
+          <div class="field">
             <label for="elevation">標高 (m)</label>
             <input type="number" id="elevation" inputmode="numeric" placeholder="820" step="1" />
           </div>
-          <div class="field-inline elev-box">
-            <label for="coord-error">座標誤差</label>
+          <div class="field">
+            <label for="coord-error">誤差</label>
             <input type="text" id="coord-error" placeholder="GPS自動" list="err-list" />
             <datalist id="err-list"><option value="10m"></option><option value="50m"></option><option value="100m"></option><option value="500m"></option><option value="1km"></option><option value="3km"></option><option value="5km"></option></datalist>
           </div>
-          <div class="map-links" id="map-links" hidden>
-            <a id="link-gmaps" href="#" target="_blank" rel="noopener">Googleマップ</a>
-            <a id="link-gsi" href="#" target="_blank" rel="noopener">地理院地図</a>
+          <div class="field">
+            <label for="field-memo-ja">山名・沢名メモ（任意・圏外時は復帰後合体）</label>
+            <input type="text" id="field-memo-ja" placeholder="例: 竜王山 / 高尾山北斜面" />
           </div>
         </div>
 
-        <div class="field mt-sm">
-          <label for="field-memo-ja">山名・沢名メモ（圏外時は電波復帰後に地名へ自動合体）</label>
-          <input type="text" id="field-memo-ja" placeholder="例: 竜王山 / 高尾山北斜面（任意）" />
-        </div>
         <div id="lookup-feedback" class="feedback" hidden></div>
         <div id="reading-save-bar" class="reading-save-bar" hidden></div>
       </div>
 
-      <!-- 2. Locality Details (right after coordinates!) -->
-      <div class="card">
+      <!-- 2. Locality Details (Compact 3-row Left->Right + Collapsible Excel Aux) -->
+      <div class="card card-compact">
         <div class="card-header">
           <h2>2. 地名データ詳細（自動入力・微調整）</h2>
-          <span class="hint">圏外時は空欄OK</span>
+          <button type="button" id="btn-toggle-excel-aux" class="btn-link">Excel補助列 ▾</button>
         </div>
-        <div class="form-row three-col">
-          <div class="field">
-            <label for="country-label">国（ラベル太字）</label>
-            <input type="text" id="country-label" value="JAPAN" />
-          </div>
-          <div class="field">
-            <label for="country-en">国（Excel・英）</label>
-            <input type="text" id="country-en" value="Japan" />
-          </div>
-          <div class="field">
-            <label for="country-ja">国（Excel・日）</label>
-            <input type="text" id="country-ja" value="日本" />
-          </div>
-        </div>
-        <div class="form-row three-col">
-          <div class="field">
-            <label for="pref-select">都道府県</label>
-            <select id="pref-select"><option value="">-- 選択 / 海外は右欄へ --</option></select>
-          </div>
-          <div class="field">
-            <label for="pref-en-label">都道府県（ラベル）</label>
-            <input type="text" id="pref-en-label" placeholder="Tokushima-ken" />
-          </div>
-          <div class="field">
-            <label for="pref-en-excel">都道府県（Excel 英 / 日）</label>
-            <div class="dual-input">
+
+        <div id="excel-aux-panel" class="format-panel" hidden>
+          <div class="form-row four-col">
+            <div class="field">
+              <label for="country-en">国（Excel・英）</label>
+              <input type="text" id="country-en" value="Japan" />
+            </div>
+            <div class="field">
+              <label for="country-ja">国（Excel・日）</label>
+              <input type="text" id="country-ja" value="日本" />
+            </div>
+            <div class="field">
+              <label for="pref-en-excel">都道府県（Excel・英）</label>
               <input type="text" id="pref-en-excel" placeholder="Tokushima" />
+            </div>
+            <div class="field">
+              <label for="pref-ja-short">都道府県（Excel・日）</label>
               <input type="text" id="pref-ja-short" placeholder="徳島" />
             </div>
           </div>
         </div>
-        <div class="form-row two-col">
+
+        <div class="loc-row-ja">
+          <div class="field">
+            <label for="pref-select">都道府県</label>
+            <select id="pref-select"><option value="">-- 選択 / 海外 --</option></select>
+          </div>
           <div class="field">
             <label for="muni-ja">郡・市区町村（日）</label>
             <div class="input-with-btn">
@@ -232,24 +222,34 @@
             </div>
           </div>
           <div class="field">
-            <label for="muni-en">郡・市区町村（英）</label>
-            <input type="text" id="muni-en" placeholder="Mima-shi" />
-          </div>
-        </div>
-        <div class="form-row two-col">
-          <div class="field">
             <label for="detail-ja">詳細地名・山名（日）</label>
             <div class="input-with-btn">
               <input type="text" id="detail-ja" placeholder="入倉竜王山" />
               <button type="button" class="btn-mini" id="btn-romaji-detail">→英字</button>
             </div>
           </div>
+        </div>
+
+        <div class="loc-row-en mt-xs">
+          <div class="field">
+            <label for="country-label">国（太字）</label>
+            <input type="text" id="country-label" value="JAPAN" />
+          </div>
+          <div class="field">
+            <label for="pref-en-label">都道府県（英）</label>
+            <input type="text" id="pref-en-label" placeholder="Tokushima-ken" />
+          </div>
+          <div class="field">
+            <label for="muni-en">郡・市区町村（英）</label>
+            <input type="text" id="muni-en" placeholder="Mima-shi" />
+          </div>
           <div class="field">
             <label for="detail-en">詳細地名（英）</label>
             <input type="text" id="detail-en" placeholder="Mima-chō, Irikura" />
           </div>
         </div>
-        <div class="form-row two-col">
+
+        <div class="form-row two-col mt-xs">
           <div class="field">
             <label for="ja-oneline">ラベル最下行の日本語地名（1行）</label>
             <div class="input-with-btn">
@@ -267,13 +267,13 @@
         </div>
       </div>
 
-      <!-- 3. Date, Collector, Collecting Method -->
-      <div class="card">
+      <!-- 3. Date, Collector, Collecting Method (Compact 2-row Left->Right) -->
+      <div class="card card-compact">
         <div class="card-header">
           <h2>3. 採集日・採集者・採集方法</h2>
         </div>
 
-        <div class="form-row two-col">
+        <div class="meta-row-top">
           <div class="field">
             <label for="date-start">採集日</label>
             <div class="date-controls">
@@ -285,38 +285,24 @@
               <input type="date" id="date-end" hidden />
             </div>
           </div>
-          <div class="field">
-            <label for="date-roman">ローマ数字表記（自動・編集可）</label>
+          <div class="field meta-roman-box">
+            <label for="date-roman">ローマ数字（自動）</label>
             <input type="text" id="date-roman" placeholder="25.X.2026" />
           </div>
-        </div>
-
-        <div class="field mt-sm">
-          <label>採集者（初期値: 田中太郎 ／ 自由に書き換えるとこの端末に記憶されます）</label>
-          <div class="chip-group" id="collector-chips"></div>
-          <div class="collector-inputs">
-            <div class="form-row three-col">
-              <div class="field">
-                <label for="collector-label" class="sublabel">ラベル表記（自由入力）</label>
-                <input type="text" id="collector-label" value="Tarō Tanaka" placeholder="例: Tarō Tanaka / Hanako Satō" />
-              </div>
-              <div class="field">
-                <label for="collector-abbr" class="sublabel">Excel 略記（自動・編集可）</label>
-                <input type="text" id="collector-abbr" value="T. Tanaka" />
-              </div>
-              <div class="field">
-                <label for="collector-orig" class="sublabel">Excel オリジナル（自動）</label>
-                <input type="text" id="collector-orig" value="Taro Tanaka" />
-              </div>
+          <div class="field meta-collector-box">
+            <label>採集者（自由入力・この端末に自動記憶）</label>
+            <div class="collector-inline-row">
+              <input type="text" id="collector-label" class="collector-inline-input" value="Tarō Tanaka" placeholder="例: Tarō Tanaka / Hanako Satō" />
+              <button type="button" id="btn-save-collector-preset" class="btn-mini">＋ 候補に追加</button>
             </div>
-            <div style="display:flex;justify-content:flex-end;margin-top:6px;">
-              <button type="button" id="btn-save-collector-preset" class="btn-mini">＋ この採集者をワンタップ候補に追加</button>
-            </div>
+            <div class="chip-group mt-xs" id="collector-chips"></div>
+            <input type="hidden" id="collector-abbr" value="T. Tanaka" />
+            <input type="hidden" id="collector-orig" value="Taro Tanaka" />
           </div>
         </div>
 
-        <div class="field mt-md">
-          <label>採集方法</label>
+        <div class="method-row-inline mt-sm">
+          <label class="method-inline-label">採集方法</label>
           <div class="chip-group" id="method-chips">
             <button type="button" class="chip active" data-method="">任意採集（表記なし）</button>
             <button type="button" class="chip" data-method="by sifting">シフティング</button>
@@ -325,12 +311,12 @@
             <button type="button" class="chip" data-method="by sweeping">スイーピング</button>
             <button type="button" class="chip" data-method="__custom__">その他</button>
           </div>
-          <input type="text" id="method-custom" class="mt-sm" placeholder="例: by FIT / by light trap" hidden />
+          <input type="text" id="method-custom" class="method-custom-inline" placeholder="例: by FIT / by light trap" hidden />
         </div>
       </div>
 
-      <!-- 4. Label Preview (right before saving!) -->
-      <div class="card card-accent">
+      <!-- 4. Label Preview (Plan B: dedicated compact box before saving) -->
+      <div class="card card-compact card-accent">
         <div class="card-header">
           <h2>4. 標本ラベル プレビュー</h2>
           <button type="button" id="btn-toggle-format" class="btn-link">書式設定 ▾</button>
@@ -383,18 +369,24 @@
         </div>
       </div>
 
-      <!-- 5. Save to Local Ledger (final step!) -->
-      <div class="card card-autosave">
+      <!-- 5. Save to Local Ledger (Plan B: dedicated compact box Left->Right) -->
+      <div class="card card-compact card-autosave">
         <div class="card-header">
           <h2>5. ⚡ 採集ラベル台帳（ローカル）へ保存</h2>
           <span id="save-target-pill" class="hint">ブラウザ内保存</span>
         </div>
-        <p class="field-help" style="margin-top:0;margin-bottom:8px;">
-          プレビューを確認したら、下のボタンで端末の台帳へ保存します。あとから「🖨️ まとめ印刷」タブで必要な枚数だけ Word (.docx) 出力や Excel (.xlsx) 保存ができます。
-        </p>
-        <button type="button" id="btn-save-label" class="btn btn-success btn-full btn-lg">
-          ✨ 採集ラベル台帳へ保存
-        </button>
+        <div class="save-stage-wide">
+          <div class="save-stage-left">
+            <p class="field-help" style="margin:0;">
+              保存したラベルはこの端末の台帳に蓄積され、「🖨️ まとめ印刷」タブから必要な枚数だけ Word (.docx) 出力・Excel (.xlsx) 保存ができます。
+            </p>
+          </div>
+          <div class="save-stage-right">
+            <button type="button" id="btn-save-label" class="btn btn-success btn-lg">
+              ✨ 採集ラベル台帳へ保存
+            </button>
+          </div>
+        </div>
         <div id="autosave-feedback" class="feedback" hidden></div>
         <button type="button" id="btn-undo-save" class="btn btn-danger-outline btn-full btn-sm mt-xs" hidden>
           ↩️ いま保存した1件を取り消す

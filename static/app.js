@@ -306,15 +306,17 @@ function renderPreview() {
   if (d.line4) lines.push(`<div class="lp-line lp-ja">${escapeHtml(d.line4)}</div>`);
   el.innerHTML = lines.join("") || '<div style="color:#999;">GPSまたは座標を入力してください</div>';
 
-  const latNum = parseFloat($("lat").value);
-  const lonNum = parseFloat($("lon").value);
   const mapLinks = $("map-links");
-  if (!Number.isNaN(latNum) && !Number.isNaN(lonNum)) {
-    $("link-gmaps").href = `https://www.google.com/maps?q=${latNum},${lonNum}`;
-    $("link-gsi").href = `https://maps.gsi.go.jp/#15/${latNum}/${lonNum}/`;
-    mapLinks.hidden = false;
-  } else {
-    mapLinks.hidden = true;
+  if (mapLinks) {
+    const latNum = parseFloat($("lat").value);
+    const lonNum = parseFloat($("lon").value);
+    if (!Number.isNaN(latNum) && !Number.isNaN(lonNum)) {
+      if ($("link-gmaps")) $("link-gmaps").href = `https://www.google.com/maps?q=${latNum},${lonNum}`;
+      if ($("link-gsi")) $("link-gsi").href = `https://maps.gsi.go.jp/#15/${latNum}/${lonNum}/`;
+      mapLinks.hidden = false;
+    } else {
+      mapLinks.hidden = true;
+    }
   }
 }
 
@@ -1544,6 +1546,13 @@ function bindEvents() {
     p.hidden = !p.hidden;
     $("btn-toggle-format").textContent = p.hidden ? "書式設定 ▾" : "書式設定 ▴";
   });
+  if ($("btn-toggle-excel-aux")) {
+    $("btn-toggle-excel-aux").addEventListener("click", () => {
+      const p = $("excel-aux-panel");
+      p.hidden = !p.hidden;
+      $("btn-toggle-excel-aux").textContent = p.hidden ? "Excel補助列 ▾" : "Excel補助列 ▴";
+    });
+  }
 
   $("btn-copy-rich").addEventListener("click", copyRichLabel);
   $("btn-copy-plain").addEventListener("click", copyPlainLabel);
