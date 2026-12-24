@@ -9,7 +9,7 @@
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <title>昆虫標本ラベル作成ツール（ローカル保存版）</title>
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/style.css?v=5" />
   <style>
     .local-privacy-bar {
       background: #e9f5ee;
@@ -172,8 +172,8 @@
             <datalist id="err-list"><option value="10m"></option><option value="50m"></option><option value="100m"></option><option value="500m"></option><option value="1km"></option><option value="3km"></option><option value="5km"></option></datalist>
           </div>
           <div class="field">
-            <label for="field-memo-ja">山名・沢名メモ（任意・圏外時は復帰後合体）</label>
-            <input type="text" id="field-memo-ja" placeholder="例: 竜王山 / 高尾山北斜面" />
+            <label for="field-memo-ja">山名・沢名メモ（任意）</label>
+            <input type="text" id="field-memo-ja" placeholder="例: 竜王山 / 高丸山" />
           </div>
         </div>
 
@@ -559,6 +559,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v=5"></script>
 </body>
 </html>
