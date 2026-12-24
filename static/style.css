@@ -931,6 +931,77 @@ select:focus {
   min-width: 110px;
 }
 
+.composer-filters-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.composer-filters-sub select {
+  width: auto;
+  min-width: 105px;
+  font-size: 12.5px;
+  padding: 5px 8px;
+}
+
+.composer-date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.composer-date-range input[type="date"] {
+  width: auto;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.sheet-filter-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+th.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: background 0.12s ease;
+}
+
+th.sortable-th:hover {
+  background: #e9f3ee;
+}
+
+th.sortable-th.sort-active {
+  color: var(--primary);
+  background: #eaf5ef;
+}
+
+th.sortable-th .sort-ind {
+  font-size: 10px;
+  margin-left: 2px;
+  opacity: 0.85;
+}
+
+.sheet-sel-sort-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.sheet-sel-sort-label {
+  font-size: 11px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
 .qty-ctrl {
   display: inline-flex;
   align-items: center;

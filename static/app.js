@@ -35,6 +35,7 @@ const state = {
   fsFileHandle: null,   // PC Chrome/Edge FileSystemFileHandle for direct Excel overwrite
   fsFileName: "",
   sheetSelected: [],    // [{ label_id, rowObj, copies }]
+  sheetSortBy: "date_desc",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -968,6 +969,139 @@ function renderLedgerUI() {
 
 // ---------- TAB 2: 108-CELL HAGAKI SHEET COMPOSER ----------
 
+const JP_PREF_ORDER = [
+  "北海道", "青森", "岩手", "宮城", "秋田", "山形", "福島",
+  "茨城", "栃木", "群馬", "埼玉", "千葉", "東京", "神奈川",
+  "新潟", "富山", "石川", "福井", "山梨", "長野", "岐阜", "静岡", "愛知",
+  "三重", "滋賀", "京都", "大阪", "兵庫", "奈良", "和歌山",
+  "鳥取", "島根", "岡山", "広島", "山口",
+  "徳島", "香川", "愛媛", "高知",
+  "福岡", "佐賀", "長崎", "熊本", "大分", "宮崎", "鹿児島", "沖縄",
+];
+const ROMAN_TO_MONTH = {
+  I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6,
+  VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12,
+};
+
+function getSheetRowDateKey(r) {
+  if (!r) return "";
+  const iso = String(r.date_iso || "").trim();
+  const mIso = iso.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (mIso) {
+    return `${mIso[1]}-${mIso[2].padStart(2, "0")}-${mIso[3].padStart(2, "0")}`;
+  }
+  const rom = String(r.date_roman || "").trim();
+  const mRom = rom.match(/^(\d{1,2})(?:[–\-]\d{1,2})?\.(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?:[–\-]\d{1,2}\.(?:XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I))?\.(\d{4})/i);
+  if (mRom) {
+    const d = String(parseInt(mRom[1], 10)).padStart(2, "0");
+    const mo = String(ROMAN_TO_MONTH[mRom[2].toUpperCase()] || 0).padStart(2, "0");
+    return `${mRom[3]}-${mo}-${d}`;
+  }
+  const mYmd = rom.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
+  if (mYmd) {
+    return `${mYmd[1]}-${mYmd[2].padStart(2, "0")}-${mYmd[3].padStart(2, "0")}`;
+  }
+  const mYr = (iso || rom).match(/(\d{4})/);
+  return mYr ? `${mYr[1]}-00-00` : "";
+}
+
+function getSheetRowPrefShort(r) {
+  if (!r) return "";
+  const raw = String(r.pref_ja_short || r.pref_ja_full || "").trim().replace(/[都府県]$/, "");
+  if (raw && JP_PREF_ORDER.includes(raw)) return raw;
+  const line = String(r.ja_oneline || "").trim();
+  for (const p of JP_PREF_ORDER) {
+    if (line.startsWith(p)) return p;
+  }
+  return raw;
+}
+
+function getSheetPrefRank(r) {
+  const p = getSheetRowPrefShort(r);
+  const idx = JP_PREF_ORDER.indexOf(p);
+  return idx >= 0 ? idx : 99;
+}
+
+function getSheetElevNum(r) {
+  if (!r || r.elevation === null || r.elevation === undefined || r.elevation === "") return null;
+  const n = parseFloat(String(r.elevation).replace(/[^\d.-]/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+function compareSheetRows(a, b, mode, idxMap) {
+  const regA = idxMap ? (idxMap.get(a.label_id) ?? 0) : 0;
+  const regB = idxMap ? (idxMap.get(b.label_id) ?? 0) : 0;
+  if (mode === "reg_desc") return regB - regA;
+  if (mode === "reg_asc") return regA - regB;
+  if (mode === "date_desc" || mode === "date_asc") {
+    const da = getSheetRowDateKey(a);
+    const db = getSheetRowDateKey(b);
+    if (!da && !db) return regB - regA;
+    if (!da) return 1;
+    if (!db) return -1;
+    if (da !== db) return mode === "date_desc" ? db.localeCompare(da) : da.localeCompare(db);
+    return mode === "date_desc" ? regB - regA : regA - regB;
+  }
+  if (mode === "loc_asc" || mode === "loc_desc") {
+    const ra = getSheetPrefRank(a);
+    const rb = getSheetPrefRank(b);
+    const mul = mode === "loc_asc" ? 1 : -1;
+    if (ra !== rb) return (ra - rb) * mul;
+    const la = String(a.ja_oneline || a.locality_original || "");
+    const lb = String(b.ja_oneline || b.locality_original || "");
+    const cmp = la.localeCompare(lb, "ja");
+    if (cmp !== 0) return cmp * mul;
+    return getSheetRowDateKey(b).localeCompare(getSheetRowDateKey(a));
+  }
+  if (mode === "elev_desc" || mode === "elev_asc") {
+    const ea = getSheetElevNum(a);
+    const eb = getSheetElevNum(b);
+    if (ea === null && eb === null) return regB - regA;
+    if (ea === null) return 1;
+    if (eb === null) return -1;
+    if (ea !== eb) return mode === "elev_desc" ? eb - ea : ea - eb;
+    return getSheetRowDateKey(b).localeCompare(getSheetRowDateKey(a));
+  }
+  if (mode === "coll_asc") {
+    const ca = `${a.collector_label || a.collector_abbr || ""} ${a.method_text || ""}`.trim();
+    const cb = `${b.collector_label || b.collector_abbr || ""} ${b.method_text || ""}`.trim();
+    const cmp = ca.localeCompare(cb, "ja");
+    if (cmp !== 0) return cmp;
+    return getSheetRowDateKey(b).localeCompare(getSheetRowDateKey(a));
+  }
+  return regB - regA;
+}
+
+function updateSheetSortHeaders() {
+  const mode = state.sheetSortBy || "date_desc";
+  if ($("sheet-sort") && $("sheet-sort").value !== mode) {
+    $("sheet-sort").value = mode;
+  }
+  const table = $("sheet-picker-table");
+  if (!table) return;
+  table.querySelectorAll("th.sortable-th").forEach((th) => {
+    const col = th.getAttribute("data-sort-col");
+    const ind = th.querySelector(".sort-ind");
+    let sym = "";
+    let active = false;
+    if (col === "date" && (mode === "date_desc" || mode === "date_asc")) {
+      active = true;
+      sym = mode === "date_desc" ? "▼" : "▲";
+    } else if (col === "loc" && (mode === "loc_asc" || mode === "loc_desc")) {
+      active = true;
+      sym = mode === "loc_asc" ? "▲" : "▼";
+    } else if (col === "elev" && (mode === "elev_desc" || mode === "elev_asc")) {
+      active = true;
+      sym = mode === "elev_desc" ? "▼" : "▲";
+    } else if (col === "coll" && mode === "coll_asc") {
+      active = true;
+      sym = "▲";
+    }
+    th.classList.toggle("sort-active", active);
+    if (ind) ind.textContent = sym;
+  });
+}
+
 function getSelectedEntry(lid) {
   return state.sheetSelected.find((s) => s.label_id === lid);
 }
@@ -998,40 +1132,78 @@ function setLabelCopies(rowObj, copiesVal) {
   renderSheetComposer();
 }
 
-function populateSheetYears() {
+function populateSheetFilters() {
   const sel = $("sheet-year-filter");
-  if (!sel) return;
-  const prev = sel.value;
-  const years = Array.from(
-    new Set(
-      state.rows
-        .map((r) => (r.date_iso || "").slice(0, 4))
-        .filter((y) => /^\d{4}$/.test(y))
-    )
-  ).sort().reverse();
-  sel.innerHTML = '<option value="">すべての年</option>' + years.map((y) => `<option value="${y}">${y}年</option>`).join("");
-  if (prev && years.includes(prev)) sel.value = prev;
+  if (sel) {
+    const prev = sel.value;
+    const years = Array.from(
+      new Set(
+        state.rows
+          .map((r) => getSheetRowDateKey(r).slice(0, 4))
+          .filter((y) => /^\d{4}$/.test(y))
+      )
+    ).sort().reverse();
+    sel.innerHTML = '<option value="">すべての年</option>' + years.map((y) => `<option value="${y}">${y}年</option>`).join("");
+    if (prev && years.includes(prev)) sel.value = prev;
+  }
+  const pSel = $("sheet-pref-filter");
+  if (pSel) {
+    const prevP = pSel.value;
+    const prefs = Array.from(new Set(state.rows.map((r) => getSheetRowPrefShort(r)).filter(Boolean)));
+    prefs.sort((a, b) => {
+      const ia = JP_PREF_ORDER.indexOf(a);
+      const ib = JP_PREF_ORDER.indexOf(b);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return a.localeCompare(b, "ja");
+    });
+    pSel.innerHTML = '<option value="">すべての都道府県</option>' + prefs.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+    if (prevP && prefs.includes(prevP)) pSel.value = prevP;
+  }
 }
 
 function renderSheetComposer() {
-  populateSheetYears();
+  populateSheetFilters();
+  updateSheetSortHeaders();
   const tbody = $("sheet-rows-tbody");
-  const allRows = state.rows.slice().reverse();
+  const idxMap = new Map(state.rows.map((r, i) => [r.label_id, i]));
+  const allRows = state.rows.slice();
 
-  // Filter table
+  // Filter & sort table
   const q = ($("sheet-search").value || "").trim().toLowerCase();
   const yr = $("sheet-year-filter").value || "";
+  const pref = $("sheet-pref-filter") ? $("sheet-pref-filter").value || "" : "";
+  const dFrom = $("sheet-date-from") ? $("sheet-date-from").value || "" : "";
+  const dTo = $("sheet-date-to") ? $("sheet-date-to").value || "" : "";
   const onlySel = $("sheet-only-selected").checked;
 
-  const filtered = allRows.filter((r) => {
-    if (yr && !(r.date_iso || "").startsWith(yr)) return false;
-    if (onlySel && !getSelectedEntry(r.label_id)) return false;
-    if (q) {
-      const hay = `${r.date_roman} ${r.date_iso} ${r.ja_oneline} ${r.locality_original} ${r.collector_label} ${r.method_text}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
+  const hasFilter = Boolean(q || yr || pref || dFrom || dTo || onlySel);
+  if ($("btn-sheet-filter-reset")) $("btn-sheet-filter-reset").hidden = !hasFilter;
+
+  const filtered = allRows
+    .filter((r) => {
+      const dk = getSheetRowDateKey(r);
+      if (yr && (!dk || !dk.startsWith(yr))) return false;
+      if (pref && getSheetRowPrefShort(r) !== pref) return false;
+      if (dFrom && (!dk || dk < dFrom)) return false;
+      if (dTo && (!dk || dk > dTo)) return false;
+      if (onlySel && !getSelectedEntry(r.label_id)) return false;
+      if (q) {
+        const hay = `${r.date_roman} ${r.date_iso} ${r.ja_oneline} ${r.locality_original} ${r.collector_label} ${r.method_text}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => compareSheetRows(a, b, state.sheetSortBy, idxMap));
+
+  if ($("sheet-filter-count")) {
+    $("sheet-filter-count").textContent = !allRows.length
+      ? ""
+      : hasFilter
+      ? `表示: ${filtered.length} / ${allRows.length} 件`
+      : `全 ${allRows.length} 件`;
+  }
 
   const totalUsed = state.sheetSelected.reduce((acc, s) => acc + s.copies, 0);
   const remainingAll = Math.max(0, MAX_SHEET_LABELS - totalUsed);
@@ -1433,7 +1605,55 @@ function bindEvents() {
   // Sheet Composer
   $("sheet-search").addEventListener("input", renderSheetComposer);
   $("sheet-year-filter").addEventListener("change", renderSheetComposer);
+  if ($("sheet-pref-filter")) $("sheet-pref-filter").addEventListener("change", renderSheetComposer);
+  if ($("sheet-date-from")) $("sheet-date-from").addEventListener("change", renderSheetComposer);
+  if ($("sheet-date-to")) $("sheet-date-to").addEventListener("change", renderSheetComposer);
   $("sheet-only-selected").addEventListener("change", renderSheetComposer);
+  if ($("sheet-sort")) {
+    $("sheet-sort").addEventListener("change", () => {
+      state.sheetSortBy = $("sheet-sort").value || "date_desc";
+      renderSheetComposer();
+    });
+  }
+  if ($("btn-sheet-filter-reset")) {
+    $("btn-sheet-filter-reset").addEventListener("click", () => {
+      $("sheet-search").value = "";
+      $("sheet-year-filter").value = "";
+      if ($("sheet-pref-filter")) $("sheet-pref-filter").value = "";
+      if ($("sheet-date-from")) $("sheet-date-from").value = "";
+      if ($("sheet-date-to")) $("sheet-date-to").value = "";
+      $("sheet-only-selected").checked = false;
+      renderSheetComposer();
+    });
+  }
+  if ($("sheet-picker-table")) {
+    $("sheet-picker-table").querySelectorAll("th.sortable-th").forEach((th) => {
+      th.addEventListener("click", () => {
+        const col = th.getAttribute("data-sort-col");
+        if (col === "date") {
+          state.sheetSortBy = state.sheetSortBy === "date_desc" ? "date_asc" : "date_desc";
+        } else if (col === "loc") {
+          state.sheetSortBy = state.sheetSortBy === "loc_asc" ? "loc_desc" : "loc_asc";
+        } else if (col === "elev") {
+          state.sheetSortBy = state.sheetSortBy === "elev_desc" ? "elev_asc" : "elev_desc";
+        } else if (col === "coll") {
+          state.sheetSortBy = "coll_asc";
+        }
+        renderSheetComposer();
+      });
+    });
+  }
+  document.querySelectorAll("#tab-print [data-sel-sort]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (state.sheetSelected.length < 2) return;
+      const mode = btn.getAttribute("data-sel-sort");
+      const idxMap = new Map(state.rows.map((r, i) => [r.label_id, i]));
+      state.sheetSelected.sort((a, b) => compareSheetRows(a.rowObj, b.rowObj, mode, idxMap));
+      renderSheetComposer();
+      const labelMap = { date_asc: "採集日：古い順", date_desc: "採集日：新しい順", loc_asc: "地名順（北→南）" };
+      showToast(`印刷順を「${labelMap[mode] || mode}」に整列しました`);
+    });
+  });
   $("btn-sheet-clear").addEventListener("click", () => {
     state.sheetSelected = [];
     renderSheetComposer();

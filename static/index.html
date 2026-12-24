@@ -481,20 +481,41 @@
           <div class="composer-left">
             <div class="composer-filters">
               <input type="text" id="sheet-search" placeholder="地名・年月日・採集者・採集方法で検索..." />
-              <select id="sheet-year-filter"><option value="">すべての年</option></select>
+              <select id="sheet-sort" title="一覧の並び順">
+                <option value="date_desc" selected>📅 採集日：新しい順</option>
+                <option value="date_asc">📅 採集日：古い順</option>
+                <option value="reg_desc">🆕 登録順：新しい順</option>
+                <option value="reg_asc">📝 登録順：古い順</option>
+                <option value="loc_asc">📍 地名順（北→南）</option>
+                <option value="loc_desc">📍 地名順（南→北）</option>
+                <option value="elev_desc">⛰ 標高：高い順</option>
+                <option value="elev_asc">⛰ 標高：低い順</option>
+                <option value="coll_asc">👤 採集者・方法順</option>
+              </select>
               <label class="check-inline" style="white-space:nowrap;">
                 <input type="checkbox" id="sheet-only-selected" />
                 <span>選択中のみ</span>
               </label>
             </div>
+            <div class="composer-filters-sub mt-xs">
+              <select id="sheet-year-filter" title="採集年で絞り込み"><option value="">すべての年</option></select>
+              <select id="sheet-pref-filter" title="都道府県で絞り込み"><option value="">すべての都道府県</option></select>
+              <div class="composer-date-range" title="採集日の期間で絞り込み">
+                <input type="date" id="sheet-date-from" aria-label="開始日" />
+                <span>〜</span>
+                <input type="date" id="sheet-date-to" aria-label="終了日" />
+              </div>
+              <button type="button" id="btn-sheet-filter-reset" class="btn-mini" hidden>条件クリア</button>
+              <span id="sheet-filter-count" class="sheet-filter-count"></span>
+            </div>
             <div class="table-scroll mt-xs" style="max-height:520px;">
-              <table class="recent-table">
+              <table class="recent-table" id="sheet-picker-table">
                 <thead>
                   <tr>
-                    <th>年月日</th>
-                    <th>地名（日本語1行）</th>
-                    <th>標高</th>
-                    <th>採集者 / 方法</th>
+                    <th class="sortable-th" data-sort-col="date" title="クリックで採集日の昇順・降順を切替">年月日 <span class="sort-ind"></span></th>
+                    <th class="sortable-th" data-sort-col="loc" title="クリックで地名（北→南 / 南→北）を切替">地名（日本語1行） <span class="sort-ind"></span></th>
+                    <th class="sortable-th" data-sort-col="elev" title="クリックで標高の高い順・低い順を切替">標高 <span class="sort-ind"></span></th>
+                    <th class="sortable-th" data-sort-col="coll" title="クリックで採集者・方法順に並べ替え">採集者 / 方法 <span class="sort-ind"></span></th>
                     <th style="text-align:center;">印刷枚数（1枚単位）</th>
                   </tr>
                 </thead>
@@ -523,8 +544,14 @@
 
             <div class="sheet-selected-wrap mt-sm">
               <div class="batch-header">
-                <strong style="font-size:12.5px;">配置リスト（上から順に並びます）</strong>
+                <strong style="font-size:12.5px;">配置リスト（上から順に印刷）</strong>
                 <button type="button" id="btn-sheet-clear" class="btn btn-ghost btn-sm">全クリア</button>
+              </div>
+              <div class="sheet-sel-sort-bar">
+                <span class="sheet-sel-sort-label">印刷順を整列:</span>
+                <button type="button" class="btn-mini" data-sel-sort="date_asc">📅 古い順</button>
+                <button type="button" class="btn-mini" data-sel-sort="date_desc">📅 新しい順</button>
+                <button type="button" class="btn-mini" data-sel-sort="loc_asc">📍 地名順</button>
               </div>
               <ul id="sheet-selected-list" class="batch-list" style="max-height:200px;">
                 <li style="font-size:12px;color:#777;text-align:center;padding:8px;">左の一覧で枚数を入力するとここに配置されます</li>

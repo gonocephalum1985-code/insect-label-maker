@@ -1,4 +1,4 @@
-const CACHE_NAME = "insect-label-maker-v1";
+const CACHE_NAME = "insect-label-maker-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
